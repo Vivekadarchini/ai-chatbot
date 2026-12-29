@@ -259,7 +259,7 @@ class GroundedGenerator:
             "generationConfig": {
                 "temperature": 0.0,
                 "topP": 0.9,
-                "maxOutputTokens": 512,
+                "maxOutputTokens": 1024,
                 "responseMimeType": "application/json",
             },
         }
@@ -335,6 +335,17 @@ class GroundedGenerator:
             status = "answered"
 
         if status == "not_found" or not answer:
+            # Never silently return not_found when a prompt injection was caught with
+            # relevant policy docs or when deterministic checks already proved an answer.
+            if (analysis.injection_detected or policy_eval.facts_en or policy_eval.facts_ta) and retrieved_docs:
+                return _extractive_fallback_generate(
+                    question=question,
+                    retrieved_docs=retrieved_docs,
+                    score_map=score_map,
+                    analysis=analysis,
+                    policy_eval=policy_eval,
+                    warning="Deterministic policy check overrode overly conservative model refusal.",
+                )
             return GenerationResult(
                 answer=NOT_FOUND_TA if analysis.language == "ta" else NOT_FOUND_EN,
                 sources=[],

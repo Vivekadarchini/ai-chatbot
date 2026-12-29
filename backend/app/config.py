@@ -42,7 +42,7 @@ class Settings:
     )
     gemini_model: str = field(
         default_factory=lambda: os.getenv("GEMINI_MODEL", "").strip()
-        or "gemini-2.0-flash"
+        or "gemini-2.5-flash"
     )
     gemini_timeout_seconds: float = field(
         default_factory=lambda: float(os.getenv("GEMINI_TIMEOUT_SECONDS", "20"))

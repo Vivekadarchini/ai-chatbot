@@ -69,7 +69,7 @@ Structured JSON { answer, sources, status, language, validation, timing }
 | --- | --- |
 | Backend | Python 3.11+ (tested on 3.14.5), FastAPI, Pydantic, Uvicorn, python-dotenv, HTTPX |
 | Embeddings & Retrieval | `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`, NumPy cosine similarity, local `.npz` cache |
-| LLM Generation | Google Gemini API (configurable free-tier model, e.g., `gemini-2.0-flash`) with transparent extractive fallback |
+| LLM Generation | Google Gemini API (configurable free-tier model, e.g., `gemini-2.5-flash`) with transparent extractive fallback |
 | Frontend | React 18, Vite, Tailwind CSS, Lucide React, Axios, Framer Motion |
 | Fonts | Plus Jakarta Sans, Inter, Noto Sans Tamil |
 | Storage | Five local UTF-8 TXT files, JSON/CSV evaluation reports, browser `localStorage` |
@@ -140,7 +140,7 @@ Edit `backend/.env` and add your free-tier Gemini API key:
 
 ```env
 GEMINI_API_KEY=your_gemini_api_key_here
-GEMINI_MODEL=gemini-2.0-flash
+GEMINI_MODEL=gemini-2.5-flash
 ```
 
 > If `GEMINI_API_KEY` is left empty, the backend remains fully functional using a transparent, rule-grounded **extractive fallback** (`generation_mode: "extractive_fallback"`).
