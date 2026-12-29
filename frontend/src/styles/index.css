@@ -1,0 +1,43 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    background-color: #f8f7ff;
+    color: #1e1b4b;
+    font-family: 'Plus Jakarta Sans', 'Inter', 'Noto Sans Tamil', sans-serif;
+  }
+
+  ::selection {
+    background-color: #ede9fe;
+    color: #5b21b6;
+  }
+}
+
+.tamil-text {
+  font-family: 'Noto Sans Tamil', 'Plus Jakarta Sans', 'Inter', sans-serif;
+  line-height: 1.7;
+}
+
+/* Subtle violet scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #ddd6fe;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #c4b5fd;
+}
