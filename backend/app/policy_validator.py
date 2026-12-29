@@ -141,6 +141,19 @@ def analyze_query(question: str) -> QueryAnalysis:
         if any(kw in lowered for kw in keywords):
             detected_topics.append(topic)
 
+    # Avoid pulling in 'fees' just because a mentorship question mentions "Family plan"
+    # when no pricing or child-limit question is being asked.
+    pricing_intent_keywords = (
+        "price", "cost", "fee", "fees", "how much", "₹", "rupee", "month", "monthly",
+        "free", "how many children", "join", "up to", "கட்டணம்", "விலை", "எத்தனை", "சேரலாம்",
+    )
+    if (
+        "mentorship" in detected_topics
+        and "fees" in detected_topics
+        and not any(pk in lowered for pk in pricing_intent_keywords)
+    ):
+        detected_topics.remove("fees")
+
     out_of_scope = any(
         re.search(pat, lowered, re.IGNORECASE) for pat in _KNOWN_OUT_OF_SCOPE_PATTERNS
     ) and not detected_topics

@@ -86,26 +86,31 @@ class PolicyRetriever:
                 is_relevant=False,
             )
 
-        # Select top-K documents above threshold (or slightly relaxed when topic keywords match).
-        effective_min = threshold * 0.65 if analysis.detected_topics else threshold
+        # Select top-K documents above threshold.
+        # When explicit policy topic(s) were detected, keep retrieval focused on those
+        # topics (plus any secondary doc with very high cosine similarity >= 0.55) so
+        # unrelated low-scoring docs do not pollute answers or citations.
         candidates: list[PolicyDocument] = []
-        for idx in ranked_indices:
-            doc = self.index.documents[idx]
-            if float(scores[idx]) >= effective_min and len(candidates) < self.top_k:
-                candidates.append(doc)
-
-        # If a clear policy topic keyword matched (e.g. Tamil paraphrase) but embeddings
-        # scored just under threshold, include the latest doc for that topic.
-        if not candidates and analysis.detected_topics:
-            candidates = self._select_by_topics(
-                analysis.detected_topics, analysis.historical_requested, score_map
-            )
-        elif analysis.detected_topics:
-            # Ensure the primary keyword-matched topic isn't missed when embeddings rank close ties.
+        if analysis.detected_topics:
+            for idx in ranked_indices:
+                doc = self.index.documents[idx]
+                score = float(scores[idx])
+                if doc.topic in analysis.detected_topics and score >= threshold * 0.55:
+                    candidates.append(doc)
+                elif score >= 0.55 and len(candidates) < self.top_k:
+                    candidates.append(doc)
+            # Ensure every detected topic is represented (handles short/Tamil paraphrases).
             for topic in analysis.detected_topics:
                 if not any(d.topic == topic for d in candidates):
-                    rescued = self._select_by_topics([topic], analysis.historical_requested, score_map)
+                    rescued = self._select_by_topics(
+                        [topic], analysis.historical_requested, score_map
+                    )
                     candidates.extend(rescued)
+        else:
+            for idx in ranked_indices:
+                doc = self.index.documents[idx]
+                if float(scores[idx]) >= threshold and len(candidates) < self.top_k:
+                    candidates.append(doc)
 
         if not candidates:
             return self._build_result(
