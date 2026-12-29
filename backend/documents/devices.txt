@@ -1,0 +1,4 @@
+Devices.
+An account works on 2 devices at a time, on Android 9
+or later and on modern web browsers.
+Offline downloads are not available.

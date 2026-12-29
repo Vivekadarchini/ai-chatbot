@@ -1,0 +1,4 @@
+Refunds.
+A full refund is available within 7 days of the first
+payment if fewer than 3 lessons were watched.
+After that, cancelling stops the next renewal only.
