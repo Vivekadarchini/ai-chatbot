@@ -422,6 +422,7 @@ def create_app(app_settings: Settings | None = None, engine: EduAssistEngine | N
         return eng
 
     @app.get("/health", response_model=HealthResponse)
+    @app.get("/api/health", response_model=HealthResponse)
     def health_check() -> HealthResponse:
         eng = _get_engine()
         return HealthResponse(

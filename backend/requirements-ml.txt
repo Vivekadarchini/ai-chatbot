@@ -1,0 +1,5 @@
+# Full ML & testing dependencies (PyTorch + multilingual MiniLM + fine-tuned classifier).
+# Used locally and in backend/Dockerfile (or Vercel Large Functions beta with Fluid compute).
+-r requirements.txt
+sentence-transformers>=3.0.0
+pytest>=8.0.0

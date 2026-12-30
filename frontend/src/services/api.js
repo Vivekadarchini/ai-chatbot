@@ -1,6 +1,13 @@
 import axios from 'axios';
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL || '';
+// Use same-origin relative URLs by default (works seamlessly with Vercel Services & Vite proxy).
+// Strip any accidental trailing slash or trailing /api to prevent duplicate /api/api paths.
+function normalizeBaseUrl(raw) {
+  if (!raw) return '';
+  return raw.trim().replace(/\/+$/, '').replace(/\/api$/, '');
+}
+
+const API_BASE = normalizeBaseUrl(import.meta.env.VITE_API_BASE_URL || '');
 
 const api = axios.create({
   baseURL: API_BASE,

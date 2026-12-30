@@ -1,116 +1,67 @@
-# Vercel & GitHub Deployment Guide — EduAssist AI
+# Single-Project Vercel Services Deployment Guide — EduAssist AI
 
-This guide documents **actual measured bundle sizes**, **Vercel serverless compatibility**, and **two safe deployment options** — preserving the full fine-tuned ML architecture without removing any trained model silently.
+EduAssist AI is configured for **single-project deployment** using **Vercel Services** (`vercel.json` at project root) with **one public URL**:
 
----
+- **Frontend (React + Vite):** served at `/`
+- **Backend (FastAPI):** served at `/api/*` and `/health` (no path stripping → zero `/api/api` duplication)
 
-## 1. Measured Model & Bundle Sizes (Actual Local Measurements)
-
-| Artifact / Package | Actual Size | Vercel 250 MB Limit |
-| --- | --- | --- |
-| `models/intent_classifier/trainable_weights.pt` | **7.63 MB** | Fits in Git & Docker |
-| `backend/.cache/embeddings_*.npz` (5 docs) | **0.009 MB (9 KB)** | Fits anywhere |
-| `torch` (CPU wheel) | **496.6 MB** | Exceeds limit |
-| `scipy` | **109.5 MB** | Exceeds limit |
-| `transformers` | **99.9 MB** | Exceeds limit |
-| `sklearn` | **42.5 MB** | Exceeds limit |
-| `numpy` + `tokenizers` + `huggingface_hub` + `sentence_transformers` | **50.3 MB** | — |
-| `fastapi` + `pydantic` + `httpx` | **5.8 MB** | Fits easily |
-| **Full Python ML Packages Total** | **804.6 MB** | **Over 3× limit** |
-| **HF `paraphrase-multilingual-MiniLM-L12-v2` weights** | **457.51 MB** | **Over limit** |
-| **Complete Full-ML Bundle** | **~1,270 MB (1.27 GB)** | **Does NOT fit on Vercel serverless** |
-| **Lightweight Vercel Serverless Bundle (`requirements.txt`)** | **~36.9 MB** | **Fits comfortably (< 250 MB)** |
-
-> **Why we did NOT pretend PyTorch fits on Vercel:** Vercel Python Serverless Functions enforce a **250 MB unzipped limit**. Putting `torch` + `sentence-transformers` + MiniLM weights into Vercel fails deployment with a bundle-size error.
+The redundant root entrypoint (`api/index.py`, root `requirements.txt`, root `requirements-vercel.txt`, and `frontend/vercel.json`) has been removed so Vercel detects **exactly two services** (`frontend` and `backend`) instead of three.
 
 ---
 
-## 2. Option A (Recommended): Full ML Backend + Vercel Frontend
+## 1. Exact Vercel Dashboard Settings
 
-Preserves **100%** of the architecture:
-- `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`
-- Fine-tuned 14-intent PyTorch classifier (`models/intent_classifier/trainable_weights.pt`, now tracked in Git via `.gitignore` exception!)
-- BM25 hybrid retrieval + entity extraction + enrollment advisor + `gemini-2.5-flash`
+When importing `https://github.com/Vivekadarchini/ai-chatbot` into Vercel (one single project):
 
-### Step 1: Deploy Full ML Backend with Docker (Free Tier)
-Use **`backend/Dockerfile`** on **Hugging Face Spaces (Docker, Free 16 GB RAM)**, **Render**, or **Railway**:
+| Setting | Value |
+| --- | --- |
+| **Root Directory** | `.` *(project root — leave blank / default)* |
+| **Framework Preset** | **Other** *(auto-configured via `vercel.json` `services`)* |
+| **Build Command** | Leave empty *(Vercel builds each service automatically)* |
+| **Output Directory** | Leave empty *(Vercel routes `frontend` at `/` and `backend` at `/api/*`)* |
+| **Install Command** | Leave empty *(Vercel installs `frontend/package.json` and `backend/requirements.txt`)* |
 
-1. Create a new **Docker Space** on Hugging Face Spaces (or Web Service on Render pointing to `backend/Dockerfile`).
-2. Connect your GitHub repo (`https://github.com/Vivekadarchini/ai-chatbot`).
-3. Set environment variables / secrets:
-   ```env
-   GEMINI_API_KEY=<your_rotated_gemini_api_key>
-   GEMINI_MODEL=gemini-2.5-flash
-   ALLOWED_ORIGINS=https://your-eduassist.vercel.app
-   ```
-4. Once deployed, copy the backend HTTPS URL (e.g., `https://vivekadarchini-eduassist.hf.space`) and verify `GET /health` returns `"status": "ok"`.
+### Environment Variables (Project Settings → Environment Variables)
 
-### Step 2: Deploy React Frontend on Vercel
-1. Go to https://vercel.com/new and import `Vivekadarchini/ai-chatbot`.
-2. Configure:
-   - **Root Directory:** `frontend`
-   - **Framework Preset:** `Vite`
-   - **Build Command:** `npm run build`
-   - **Output Directory:** `dist`
-3. Add Environment Variable:
-   ```env
-   VITE_API_BASE_URL=https://your-backend-url-here
-   ```
-4. Click **Deploy**. (`frontend/vercel.json` handles SPA routing.)
-
----
-
-## 3. Option B (All-in-One Vercel Free Tier — Lightweight Serverless Mode)
-
-Deploys **both** `frontend/` and `api/index.py` on **one single Vercel project** using root `vercel.json` and root `requirements.txt` (~37 MB).
-
-- **What works:** React UI, BM25 lexical retrieval + bilingual synonym bridge, entity extraction (EN/TA/Tanglish written numbers), enrollment advisor, deterministic policy validation, citation verifier, greetings/gratitude, prompt-injection guards, stateless cold-start `history` hydration, and live **`gemini-2.5-flash`**.
-- **What is honestly disabled on Option B (due to Vercel's 250 MB limit):** PyTorch dense embeddings and the PyTorch fine-tuned intent classifier (`force_lexical_fallback=True`, `enable_intent_classifier=False`).
-
-### Steps
-1. Go to https://vercel.com/new and import `Vivekadarchini/ai-chatbot`.
-2. Keep **Root Directory** at `.` (project root — uses `vercel.json`).
-3. Add Environment Variables:
-   ```env
-   GEMINI_API_KEY=<your_rotated_gemini_api_key>
-   GEMINI_MODEL=gemini-2.5-flash
-   ```
-4. Leave `VITE_API_BASE_URL` **unset** (so frontend calls `/api/chat` on the same Vercel domain!).
-5. Click **Deploy**.
-
----
-
-## 4. Required Environment Variables Summary
-
-| Variable | Where | Required? | Purpose |
+| Variable | Value | Scope | Notes |
 | --- | --- | --- | --- |
-| `GEMINI_API_KEY` | Backend / Vercel | Yes (for live Gemini) | Free-tier Gemini API key (rotate key pasted in chat before deploying!) |
-| `GEMINI_MODEL` | Backend / Vercel | Optional | Defaults to `gemini-2.5-flash` |
-| `ALLOWED_ORIGINS` | Backend (Option A) | Yes (Option A) | Comma-separated Vercel frontend URL(s) for CORS |
-| `VITE_API_BASE_URL` | Frontend (Option A) | Yes (Option A only) | Full HTTPS URL of deployed ML backend (leave empty for Option B / local Vite proxy) |
+| `GEMINI_API_KEY` | `<your_rotated_gemini_api_key>` | **Production, Preview, Development** | Server-side only; never prefix with `VITE_` |
+| `GEMINI_MODEL` | `gemini-2.5-flash` | **Production, Preview, Development** | Optional; defaults to `gemini-2.5-flash` |
+| `ALLOWED_ORIGINS` | *(leave unset for single-project)* | Optional | Same-origin calls do not require CORS overrides |
+| `VITE_API_BASE_URL` | **Do NOT set** *(leave empty)* | — | Frontend uses same-origin relative `/api/chat` URLs |
+
+> **Security:** Rotate the Gemini API key previously shared in chat before adding it to Vercel.
 
 ---
 
-## 5. GitHub Push Checklist (Before Deploying)
+## 2. How Model Weights & Dependencies Are Handled
 
-1. Verify `backend/.env` is **not** committed (`git status`).
-2. Verify `models/intent_classifier/trainable_weights.pt` (7.63 MB) **is** tracked (`git ls-files models/intent_classifier/`).
-3. Authenticate personal GitHub account (`Vivekadarchini`) in Git Credential Manager:
-   ```powershell
-   git ls-remote origin
-   ```
-4. Push branch `main`:
-   ```powershell
-   git push -u origin main
-   ```
+- **`models/intent_classifier/trainable_weights.pt` (7.63 MB)** remains tracked in Git (never deleted) alongside `config.json` and `training_history.json`.
+- **Standard Vercel Python serverless (`backend/requirements.txt`, ~37 MB):** Installs `fastapi`, `uvicorn`, `pydantic`, `python-dotenv`, `numpy`, and `httpx` — fits comfortably inside Vercel's standard Python bundle limit.
+  - Because `torch` (~496.6 MB) and `sentence-transformers` + MiniLM weights (~457.5 MB) total **~1.27 GB**, `backend/app/embeddings.py` and `backend/app/intent_classifier.py` gracefully detect when PyTorch is absent and run **BM25 + bilingual lexical retrieval + entity extraction + enrollment advisor + deterministic policy validation + citation verifier + live `gemini-2.5-flash`** (7/7 PASS on mandatory questions!).
+- **Full ML stack (`backend/requirements-ml.txt` + `backend/Dockerfile`):** Used locally, in Docker (Hugging Face Spaces / Render / Railway), or on **Vercel Large Functions (beta, up to 5 GB on Fluid compute)** when you want PyTorch + dense MiniLM + the fine-tuned 14-intent classifier running in production.
 
 ---
 
-## 6. Stateless Serverless Conversation Memory
+## 3. Local Development & Validation
 
-On Vercel serverless cold starts, in-memory `ContextMemoryStore` starts empty. Our frontend always sends the last 6 conversation turns (`history`) in `POST /api/chat`, and `ContextMemoryStore.hydrate_from_history()` now reconstructs:
-- All prior extracted entities (`days_since_payment`, `lessons_watched`, `child_age`, `plan_name`, etc.)
-- Active enrollment slots (`num_children`, `child_ages`, `wants_mentorship`, `last_asked_slot`)
-- Previously recommended plan & price (`recommended_plan`, `recommended_price`)
+```powershell
+# Full ML local install
+pip install -r backend/requirements-ml.txt
+npm --prefix frontend install
 
-This guarantees multi-turn follow-ups and corrections work across cold starts without requiring an external database.
+# Validate Vercel Services configuration locally (requires Vercel CLI or npx)
+npx vercel dev --local
+
+# Verify all 7 mandatory questions
+python backend/evaluate.py
+
+# Verify production frontend build
+npm --prefix frontend run build
+```
+
+---
+
+## 4. Stateless Serverless Memory
+
+On cold starts, Vercel serverless instances start with an empty in-memory cache. The frontend automatically sends recent conversation turns (`history`) on every `POST /api/chat` request, and `ContextMemoryStore.hydrate_from_history()` reconstructs extracted entities, enrollment slots, and recommended plan/price seamlessly.

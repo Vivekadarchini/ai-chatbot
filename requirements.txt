@@ -1,9 +1,0 @@
-# Root requirements.txt used automatically by Vercel @vercel/python serverless runtime.
-# Keeps bundle ~37 MB (well under Vercel's 250 MB serverless limit).
-# For the FULL ML stack (PyTorch + SentenceTransformers + fine-tuned classifier),
-# use backend/requirements.txt and backend/Dockerfile.
-fastapi>=0.115.0
-pydantic>=2.8.0
-python-dotenv>=1.0.1
-numpy>=1.26.0
-httpx>=0.27.0
