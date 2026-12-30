@@ -312,3 +312,101 @@ def test_stateful_correction_and_conversation_isolation(engine: EduAssistEngine)
     # Separate conversation must NOT inherit cid_a's 4 days or 2 lessons!
     r_b = engine.answer("Can I get a refund?", conversation_id=cid_b)
     assert r_b.status == "needs_info"
+
+
+def test_enrollment_daughter_wants_mentorship_eligible(engine: EduAssistEngine) -> None:
+    cid = "enroll_daughter_11"
+    t1 = engine.answer("I want to join my daughter.", conversation_id=cid)
+    assert t1.status == "needs_info"
+    # Must NOT re-ask how many children (singular "my daughter" implies 1)
+    assert "how many children" not in t1.answer.lower()
+    assert "mentor" in t1.answer.lower()
+    # Must NEVER ask for PII
+    for pii in ("phone", "address", "card", "email", "your name"):
+        assert pii not in t1.answer.lower()
+
+    t2 = engine.answer("Yes", conversation_id=cid)
+    assert t2.status == "needs_info"
+    assert "old" in t2.answer.lower() or "age" in t2.answer.lower()
+
+    t3 = engine.answer("11", conversation_id=cid)
+    assert t3.status == "answered"
+    assert "family" in t3.answer.lower()
+    assert "799" in t3.answer
+    assert "30-minute" in t3.answer
+    assert {s.document_id for s in t3.sources} == {1, 4}
+
+
+def test_enrollment_tanglish_daughter_no_mentorship(engine: EduAssistEngine) -> None:
+    cid = "enroll_tanglish_daughter"
+    t1 = engine.answer("Ennoda ponna serkanum.", conversation_id=cid)
+    assert t1.status == "needs_info"
+    assert "how many children" not in t1.answer.lower()
+
+    t2 = engine.answer("Vendam", conversation_id=cid)
+    assert t2.status == "answered"
+    assert "explorer" in t2.answer.lower()
+    assert "499" in t2.answer
+    assert any(s.document_id == 1 for s in t2.sources)
+
+
+def test_enrollment_tanglish_son_age_8_ineligible_mentorship(engine: EduAssistEngine) -> None:
+    cid = "enroll_tanglish_son_8"
+    t1 = engine.answer("En paiyanuku admission venum.", conversation_id=cid)
+    assert t1.status == "needs_info"
+    t2 = engine.answer("Yes mentor venum", conversation_id=cid)
+    assert t2.status == "needs_info"
+    t3 = engine.answer("8", conversation_id=cid)
+    assert t3.status == "answered"
+    assert "10 to 12" in t3.answer
+    assert "explorer" in t3.answer.lower()
+    assert "499" in t3.answer
+
+
+def test_enrollment_multiple_children_mixed_ages(engine: EduAssistEngine) -> None:
+    cid = "enroll_two_kids"
+    t1 = engine.answer("I am looking for a course for my children.", conversation_id=cid)
+    assert t1.status == "needs_info"
+    assert "how many children" in t1.answer.lower()
+
+    t2 = engine.answer("2", conversation_id=cid)
+    assert t2.status == "needs_info"
+    assert "mentor" in t2.answer.lower()
+
+    t3 = engine.answer("Yes", conversation_id=cid)
+    assert t3.status == "needs_info"
+    assert "age" in t3.answer.lower() or "old" in t3.answer.lower()
+
+    t4 = engine.answer("8 and 11", conversation_id=cid)
+    assert t4.status == "answered"
+    assert "family" in t4.answer.lower()
+    assert "799" in t4.answer
+    assert "11" in t4.answer
+    assert "8" in t4.answer
+    assert {s.document_id for s in t4.sources} == {1, 4}
+
+
+def test_enrollment_more_than_three_children_honest_limit(engine: EduAssistEngine) -> None:
+    cid = "enroll_four_kids"
+    t1 = engine.answer("I want to enroll 4 children without mentorship.", conversation_id=cid)
+    assert t1.status == "answered"
+    assert "3 children" in t1.answer.lower()
+    assert "do not list" in t1.answer.lower() or "not" in t1.answer.lower()
+
+
+def test_enrollment_action_request_no_invented_links(engine: EduAssistEngine) -> None:
+    cid = "enroll_action_req"
+    t1 = engine.answer("How do I enroll my daughter now? Send registration link.", conversation_id=cid)
+    assert "not available" in t1.answer.lower()
+    assert "http" not in t1.answer.lower()
+    assert "www." not in t1.answer.lower()
+
+
+def test_enrollment_topic_switch_to_devices(engine: EduAssistEngine) -> None:
+    cid = "enroll_switch_topic"
+    t1 = engine.answer("I want to enroll my son.", conversation_id=cid)
+    assert t1.status == "needs_info"
+    t2 = engine.answer("Can I download lessons offline?", conversation_id=cid)
+    assert t2.status == "answered"
+    assert "offline" in t2.answer.lower()
+    assert any(s.document_id == 5 for s in t2.sources)

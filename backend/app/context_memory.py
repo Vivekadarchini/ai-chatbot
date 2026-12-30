@@ -20,6 +20,13 @@ class ConversationState:
     last_intent: str | None = None
     entities: ExtractedEntities = field(default_factory=ExtractedEntities)
     turn_count: int = 0
+    # Conversational enrollment requirement-gathering state (zero PII stored).
+    enrollment_active: bool = False
+    enrollment_num_children: int | None = None
+    enrollment_child_ages: list[int] = field(default_factory=list)
+    enrollment_wants_mentorship: bool | None = None
+    enrollment_plan_pref: str | None = None
+    enrollment_last_slot: str | None = None
 
 
 class ContextMemoryStore:
@@ -72,6 +79,31 @@ class ContextMemoryStore:
                 state.turn_count = hydrated.turn_count
             return state
         return self.hydrate_from_history(history)
+
+    def update_enrollment(
+        self,
+        conversation_id: str | None,
+        state: ConversationState,
+        updates: dict,
+        next_slot: str | None,
+        active: bool = True,
+    ) -> ConversationState:
+        state.enrollment_active = active
+        if "num_children" in updates:
+            state.enrollment_num_children = updates["num_children"]
+        if "child_ages" in updates:
+            state.enrollment_child_ages = list(updates["child_ages"])
+        if "wants_mentorship" in updates:
+            state.enrollment_wants_mentorship = updates["wants_mentorship"]
+        if "plan_preference" in updates:
+            state.enrollment_plan_pref = updates["plan_preference"]
+        state.enrollment_last_slot = next_slot
+        state.turn_count += 1
+        if conversation_id:
+            with self._lock:
+                self._store[conversation_id] = state
+                self._store.move_to_end(conversation_id)
+        return state
 
     def update(
         self,

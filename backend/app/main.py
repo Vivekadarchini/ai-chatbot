@@ -13,6 +13,12 @@ from app.config import Settings, settings
 from app.context_memory import ContextMemoryStore
 from app.document_loader import PolicyDocument, load_documents
 from app.embeddings import EmbeddingIndex
+from app.enrollment_advisor import (
+    extract_enrollment_updates,
+    is_enrollment_action_request,
+    is_enrollment_intent,
+    build_enrollment_response,
+)
 from app.entity_extractor import extract_entities, merge_entities
 from app.generator import GroundedGenerator
 from app.intent_classifier import FineTunedIntentClassifier
@@ -21,6 +27,7 @@ from app.policy_validator import (
     build_contextual_query,
     evaluate_policies,
     is_casual_greeting,
+    validate_and_ground_citations,
 )
 from app.retriever import PolicyRetriever
 from app.schemas import (
@@ -120,6 +127,90 @@ class EduAssistEngine:
         conv_state = self.memory.get_state(conversation_id=conversation_id, history=history)
         turn_entities = extract_entities(question)
         merged_entities = merge_entities(conv_state.entities, turn_entities)
+
+        # --- Conversational Enrollment Requirement Gathering (grounded strictly in Docs 1 & 4) ---
+        enrollment_trigger = is_enrollment_intent(question)
+        action_request = is_enrollment_action_request(question)
+        unrelated_switch = (
+            any(t in raw_analysis.detected_topics for t in ("refunds", "devices"))
+            or raw_analysis.out_of_scope_signal
+            or raw_analysis.injection_detected
+            or raw_analysis.historical_requested
+        )
+        continuing_enrollment = (
+            conv_state.enrollment_active
+            and conv_state.enrollment_last_slot is not None
+            and not unrelated_switch
+        )
+        if (enrollment_trigger or action_request or continuing_enrollment) and not (
+            raw_analysis.injection_detected or raw_analysis.historical_requested or raw_analysis.out_of_scope_signal
+        ):
+            # Extract updates for this turn (using last_asked_slot only to bind terse replies like "Yes"/"2"/"11").
+            e_updates = extract_enrollment_updates(
+                question,
+                turn_entities,
+                last_asked_slot=conv_state.enrollment_last_slot if continuing_enrollment else None,
+            )
+            # Only intercept a continuing turn when it actually supplies a slot, mentions enrollment, or is short.
+            if enrollment_trigger or action_request or e_updates or len(question.split()) <= 5:
+                next_num = e_updates.get("num_children", conv_state.enrollment_num_children)
+                next_ages = e_updates.get("child_ages", conv_state.enrollment_child_ages)
+                next_mentor = e_updates.get("wants_mentorship", conv_state.enrollment_wants_mentorship)
+                next_pref = e_updates.get("plan_preference", conv_state.enrollment_plan_pref)
+
+                fees_doc = self.doc_map.get(1)
+                mentor_doc = self.doc_map.get(4)
+                if fees_doc and mentor_doc:
+                    decision = build_enrollment_response(
+                        num_children=next_num,
+                        child_ages=next_ages,
+                        wants_mentorship=next_mentor,
+                        plan_preference=next_pref,
+                        action_requested=action_request,
+                        language=target_lang,
+                        fees_doc=fees_doc,
+                        mentor_doc=mentor_doc,
+                    )
+                    self.memory.update_enrollment(
+                        conversation_id=conversation_id,
+                        state=conv_state,
+                        updates=e_updates,
+                        next_slot=decision.next_slot,
+                        active=decision.next_slot is not None,
+                    )
+                    # Build verified verbatim citations for every policy doc referenced.
+                    cited_docs = [self.doc_map[did] for did in decision.doc_ids if did in self.doc_map]
+                    raw_cits = [
+                        {"document_id": d.document_id, "evidence": " ".join(s for s in d.sentences if len(s.split()) > 3)}
+                        for d in cited_docs
+                    ]
+                    sources, verified = validate_and_ground_citations(
+                        raw_cits,
+                        cited_docs,
+                        {d.document_id: 1.0 for d in cited_docs},
+                        question=question,
+                    ) if cited_docs else ([], True)
+
+                    elapsed_ms = int((time.perf_counter() - start) * 1000)
+                    return ChatResponse(
+                        answer=decision.answer,
+                        sources=sources,
+                        status=decision.status,  # type: ignore[arg-type]
+                        language=target_lang,  # type: ignore[arg-type]
+                        retrieved_documents=[],
+                        validation=ValidationSummary(
+                            language=target_lang,  # type: ignore[arg-type]
+                            policy_checks=[decision.facts_summary] if decision.facts_summary else [],
+                            citations_verified=verified,
+                        ),
+                        generation_mode="extractive_fallback",
+                        response_time_ms=elapsed_ms,
+                    )
+
+        # If parent switched to another policy topic, reset enrollment slot cleanly.
+        if unrelated_switch and conv_state.enrollment_active:
+            conv_state.enrollment_active = False
+            conv_state.enrollment_last_slot = None
 
         effective_query, used_context = build_contextual_query(question, history)
         # If stateful memory holds an active topic and user supplied just an entity correction/value
