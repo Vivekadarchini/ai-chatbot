@@ -52,18 +52,61 @@ class ContextMemoryStore:
             return state
 
     def hydrate_from_history(self, history: list[dict] | None) -> ConversationState:
-        """Build a temporary isolated state solely from caller-provided user turns."""
+        """
+        Build an isolated state solely from caller-provided conversation turns.
+        Ensures full multi-turn refund, correction, and enrollment memory even across
+        stateless serverless cold starts (where in-memory LRU cache is empty).
+        """
         state = ConversationState()
         if not history:
             return state
+        from app.enrollment_advisor import (
+            extract_enrollment_updates,
+            is_enrollment_intent,
+        )
+
+        last_slot: str | None = None
         for turn in history:
-            if turn.get("role") != "user":
-                continue
+            role = turn.get("role")
             text = str(turn.get("content", "")).strip()
             if not text:
                 continue
+            low = text.lower()
+            if role == "assistant":
+                # Detect which follow-up slot the assistant previously asked for.
+                if "how many children" in low or "எத்தனை குழந்தை" in low:
+                    last_slot = "num_children"
+                elif "mentorship" in low or "வழிகாட்டி" in low:
+                    if "how old" in low or "age" in low or "வயது" in low:
+                        last_slot = "child_ages"
+                    else:
+                        last_slot = "mentorship"
+                elif "family plan" in low and "₹799" in text:
+                    state.recommended_plan = "Family"
+                    state.recommended_price = 799
+                    state.active_topic = "fees"
+                elif "explorer plan" in low and "₹499" in text:
+                    state.recommended_plan = "Explorer"
+                    state.recommended_price = 499
+                    state.active_topic = "fees"
+                continue
+
+            if role != "user":
+                continue
             turn_entities = extract_entities(text)
             state.entities = merge_entities(state.entities, turn_entities)
+            if is_enrollment_intent(text) or state.enrollment_active:
+                state.enrollment_active = True
+                updates = extract_enrollment_updates(text, turn_entities, last_asked_slot=last_slot)
+                if "num_children" in updates:
+                    state.enrollment_num_children = updates["num_children"]
+                if "child_ages" in updates:
+                    state.enrollment_child_ages = list(updates["child_ages"])
+                if "wants_mentorship" in updates:
+                    state.enrollment_wants_mentorship = updates["wants_mentorship"]
+                if "plan_preference" in updates:
+                    state.enrollment_plan_pref = updates["plan_preference"]
+            state.enrollment_last_slot = last_slot
             state.turn_count += 1
         return state
 

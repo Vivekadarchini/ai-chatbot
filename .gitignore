@@ -16,11 +16,12 @@ env/
 .mypy_cache/
 .ruff_cache/
 
-# Local model & embedding caches
+# Local model & embedding caches (keep trained classifier weights for fresh clones)
 backend/.cache/
 .cache/
 *.npz
 *.pt
+!models/intent_classifier/trainable_weights.pt
 *.bin
 
 # Node / Frontend
