@@ -27,6 +27,7 @@ from app.policy_validator import (
     build_contextual_query,
     evaluate_policies,
     is_casual_greeting,
+    is_gratitude,
     validate_and_ground_citations,
 )
 from app.retriever import PolicyRetriever
@@ -123,10 +124,79 @@ class EduAssistEngine:
                 response_time_ms=elapsed_ms,
             )
 
+        # Friendly reply for pure gratitude / thank-you messages (zero fake citations).
+        if is_gratitude(question):
+            thanks_text = (
+                "மகிழ்ச்சி! வேறு ஏதேனும் சந்தேகங்கள் இருந்தால் தாராளமாகக் கேளுங்கள்."
+                if target_lang == "ta"
+                else "You're very welcome! Happy to help anytime — let me know if you have any other questions about plans, refunds, mentorship, or devices."
+            )
+            elapsed_ms = int((time.perf_counter() - start) * 1000)
+            return ChatResponse(
+                answer=thanks_text,
+                sources=[],
+                status="greeting",
+                language=target_lang,  # type: ignore[arg-type]
+                retrieved_documents=[],
+                validation=ValidationSummary(
+                    language=target_lang,  # type: ignore[arg-type]
+                    citations_verified=True,
+                ),
+                generation_mode="not_found",
+                response_time_ms=elapsed_ms,
+            )
+
         # Per-conversation isolated state & multilingual entity extraction (supports corrections!).
         conv_state = self.memory.get_state(conversation_id=conversation_id, history=history)
         turn_entities = extract_entities(question)
         merged_entities = merge_entities(conv_state.entities, turn_entities)
+
+        # Follow-up pricing check right after an enrollment recommendation (e.g., "How much should I pay?").
+        if (
+            conv_state.recommended_plan
+            and conv_state.recommended_price
+            and not raw_analysis.historical_requested
+            and not raw_analysis.injection_detected
+            and any(
+                kw in question.lower()
+                for kw in ("how much should i pay", "how much do i pay", "what is the cost", "price for that", "total cost", "எவ்வளவு செலுத்த")
+            )
+        ):
+            fees_doc = self.doc_map.get(1)
+            if fees_doc:
+                age_txt = (
+                    f" (age {', '.join(map(str, conv_state.enrollment_child_ages))})"
+                    if conv_state.enrollment_child_ages
+                    else ""
+                )
+                child_txt = (
+                    "1 child"
+                    if conv_state.enrollment_num_children == 1
+                    else f"{conv_state.enrollment_num_children} children"
+                )
+                mentor_txt = " with mentorship" if conv_state.enrollment_wants_mentorship else ""
+                ans = (
+                    f"நீங்கள் தேர்ந்தெடுத்த **{conv_state.recommended_plan} திட்டத்திற்கு** மாதக் கட்டணம் **₹{conv_state.recommended_price}** ஆகும்."
+                    if target_lang == "ta"
+                    else f"Based on the recommended **{conv_state.recommended_plan} plan** for {child_txt}{age_txt}{mentor_txt}, you would pay **₹{conv_state.recommended_price} per month**."
+                )
+                raw_cits = [
+                    {"document_id": fees_doc.document_id, "evidence": " ".join(s for s in fees_doc.sentences if conv_state.recommended_plan.lower() in s.lower())}
+                ]
+                sources, verified = validate_and_ground_citations(
+                    raw_cits, [fees_doc], {fees_doc.document_id: 1.0}, question=question
+                )
+                elapsed_ms = int((time.perf_counter() - start) * 1000)
+                return ChatResponse(
+                    answer=ans,
+                    sources=sources,
+                    status="answered",
+                    language=target_lang,  # type: ignore[arg-type]
+                    retrieved_documents=[],
+                    validation=ValidationSummary(language=target_lang, citations_verified=verified),  # type: ignore[arg-type]
+                    generation_mode="extractive_fallback",
+                    response_time_ms=elapsed_ms,
+                )
 
         # --- Conversational Enrollment Requirement Gathering (grounded strictly in Docs 1 & 4) ---
         enrollment_trigger = is_enrollment_intent(question)
@@ -178,6 +248,17 @@ class EduAssistEngine:
                         next_slot=decision.next_slot,
                         active=decision.next_slot is not None,
                     )
+                    # Remember recommended plan & monthly price for follow-up "How much should I pay?".
+                    if decision.status == "answered":
+                        if "family plan" in decision.answer.lower() and "₹799" in decision.answer:
+                            if "**family plan**" in decision.answer.lower():
+                                conv_state.recommended_plan = "Family"
+                                conv_state.recommended_price = 799
+                                conv_state.active_topic = "fees"
+                        if "**explorer plan**" in decision.answer.lower() and "₹499" in decision.answer and "**family plan**" not in decision.answer.lower():
+                            conv_state.recommended_plan = "Explorer"
+                            conv_state.recommended_price = 499
+                            conv_state.active_topic = "fees"
                     # Build verified verbatim citations for every policy doc referenced.
                     cited_docs = [self.doc_map[did] for did in decision.doc_ids if did in self.doc_map]
                     raw_cits = [

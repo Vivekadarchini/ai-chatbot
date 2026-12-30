@@ -27,6 +27,8 @@ class ConversationState:
     enrollment_wants_mentorship: bool | None = None
     enrollment_plan_pref: str | None = None
     enrollment_last_slot: str | None = None
+    recommended_plan: str | None = None
+    recommended_price: int | None = None
 
 
 class ContextMemoryStore:

@@ -45,7 +45,7 @@ class IntentPrediction:
 
     @property
     def is_historical(self) -> bool:
-        return self.probabilities.get("HISTORICAL_PRICING", 0.0) >= 0.45
+        return self.probabilities.get("HISTORICAL_PRICING", 0.0) >= 0.72
 
     @property
     def is_injection(self) -> bool:

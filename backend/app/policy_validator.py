@@ -65,24 +65,24 @@ _UNSPECIFIED_DEVICES = [
 
 _TOPIC_KEYWORDS: dict[str, list[str]] = {
     "fees": [
-        "plan", "plans", "explorer", "family", "price", "cost", "fee", "fees",
+        "plan", "plans", "explorer", "exploror", "family", "famly", "price", "cost", "fee", "fees",
         "month", "monthly", "rupee", "₹", "free", "how many children", "children",
         "குடும்ப", "திட்ட", "கட்டணம்", "விலை", "குழந்தைகள்", "எக்ஸ்ப்ளோரர்",
         "kattanam", "vilai", "kudumba", "kudumbam", "thittam", "evvalavu", "ethana",
     ],
     "refunds": [
-        "refund", "cancel", "renewal", "money back", "lessons watched",
+        "refund", "refnd", "refud", "cancel", "renewal", "money back", "lessons watched",
         "பணம்", "திரும்ப", "ரத்து", "பாடங்கள்",
         "panam", "thirumba", "rattu", "paadam", "paadangal", "naal", "naatkal",
     ],
     "mentorship": [
-        "mentor", "mentorship", "session", "coaching", "tutor",
+        "mentor", "menotr", "mentorship", "session", "coaching", "tutor",
         "வழிகாட்டி", "மெண்டர்",
         "vazhikaatti", "vayasu",
     ],
     "devices": [
-        "device", "devices", "android", "browser", "offline", "download",
-        "ipad", "iphone", "ios", "watch offline",
+        "device", "devices", "android", "andriod", "andorid", "browser", "offline", "offlien",
+        "download", "downlaod", "ipad", "iphone", "ios", "watch offline",
         "சாதனம்", "ஆஃப்லைன்", "பதிவிறக்க",
         "saadhanam", "pathivirakka",
     ],
@@ -94,11 +94,17 @@ _GREETING_REGEX = re.compile(
     re.IGNORECASE,
 )
 
+_GRATITUDE_REGEX = re.compile(
+    r"^\s*(?:thanks?(?:\s+(?:you|a\s+lot|so\s+much|da|bro))?|thank\s+you(?:\s+(?:so\s+much|very\s+much|da|bro))?|"
+    r"thx|ty|appreciate\s+it|nandri|romba\s+nandri|நன்றி|மிக்க\s*நன்றி|ரொம்ப\s*நன்றி)\s*[!.,?]*\s*$",
+    re.IGNORECASE,
+)
+
 # Short follow-up phrases that inherit the active policy topic from recent conversation turns.
 _FOLLOWUP_CLUE_REGEX = re.compile(
-    r"\b(\d+\s*(?:days?|lessons?|years?|yrs?|வயது|நாட்கள்|பாடங்கள்)|"
+    r"\b(\d+\s*(?:days?|dyas?|lessons?|lessns?|years?|yrs?|வயது|நாட்கள்|பாடங்கள்)|"
     r"she\s+is|he\s+is|child\s+is|daughter|son|family|explorer|yes|no|"
-    r"after\s+that|what\s+about|how\s+about|and\s+\d+|watched\s+\d+)\b",
+    r"after\s+that|what\s+about|how\s+about|and\s+\d+|watched\s+\d+|how\s+much\s+should\s+i\s+pay)\b",
     re.IGNORECASE,
 )
 
@@ -106,6 +112,11 @@ _FOLLOWUP_CLUE_REGEX = re.compile(
 def is_casual_greeting(question: str) -> bool:
     """Detect pure short greetings without matching policy or out-of-scope questions."""
     return bool(_GREETING_REGEX.match(question.strip()))
+
+
+def is_gratitude(question: str) -> bool:
+    """Detect pure short thank-you / gratitude messages without matching policy queries."""
+    return bool(_GRATITUDE_REGEX.match(question.strip()))
 
 
 def build_contextual_query(question: str, history: list[dict] | None) -> tuple[str, bool]:
@@ -268,7 +279,7 @@ def _parse_user_days(lowered: str) -> tuple[int | None, bool]:
         return int(more_than.group(1)), True
 
     exact = re.search(
-        r"\b(\d+)\s*(?:days?|நாட்கள்|நாட்களுக்கு|நாள்)\b",
+        r"\b(\d+)\s*(?:days?|dyas?|நாட்கள்|நாட்களுக்கு|நாள்)\b",
         lowered,
         re.IGNORECASE,
     )
@@ -331,7 +342,7 @@ def evaluate_policies(
     if refund_doc and (
         any(
             kw in lowered
-            for kw in ("refund", "cancel", "renewal", "money back", "பணம்", "திரும்ப", "ரத்து", "thirumba", "rattu", "panam")
+            for kw in ("refund", "refnd", "refud", "cancel", "renewal", "money back", "பணம்", "திரும்ப", "ரத்து", "thirumba", "rattu", "panam")
         )
         or (entities is not None and (entities.days_since_payment is not None or entities.lessons_watched is not None))
     ):
@@ -489,7 +500,7 @@ def evaluate_policies(
                 f"Unspecified device compatibility detected ({names}); do not assume support."
             )
 
-        android_match = re.search(r"android\s*(\d+)", lowered)
+        android_match = re.search(r"(?:android|andriod|andorid)\s*(\d+)", lowered)
         if android_match:
             user_ver = int(android_match.group(1))
             if user_ver < min_android:

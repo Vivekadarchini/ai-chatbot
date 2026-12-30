@@ -300,26 +300,32 @@ def build_enrollment_response(
     if num_children > fam_cap and wants_mentorship is None and not action_requested:
         wants_mentorship = False
 
-    # Step 3: Ask mentorship interest if unknown (single focused question!).
+    # Step 3: Ask mentorship interest if unknown (single focused question — acknowledge new info!).
     if wants_mentorship is None and not action_requested:
         if is_ta:
             child_label = "ஒரு குழந்தைக்கு" if num_children == 1 else f"{num_children} குழந்தைகளுக்கு"
+            age_note = f" (வயது {', '.join(map(str, child_ages))})" if child_ages else ""
             return EnrollmentDecision(
                 handled=True,
                 status="needs_info",
-                answer=f"நன்றி! {child_label} திட்டம் தேடுகிறீர்கள் என்பதைப் புரிந்துகொண்டேன். உங்கள் குழந்தைக்கு மாதம் ஒரு முறை கிடைக்கும் வழிகாட்டி (mentorship) அமர்வில் ஆர்வம் உள்ளதா?",
+                answer=f"நன்றி! {child_label}{age_note} திட்டம் தேடுகிறீர்கள் என்பதைக் குறித்துக்கொண்டேன். மாதம் ஒரு முறை கிடைக்கும் வழிகாட்டி (mentorship) அமர்வில் ஆர்வம் உள்ளதா?",
                 next_slot="mentorship",
                 doc_ids=[],
-                facts_summary=f"Collected num_children={num_children}; ask mentorship interest.",
+                facts_summary=f"Collected num_children={num_children}, ages={child_ages}; ask mentorship interest.",
             )
         child_phrase = "1 child" if num_children == 1 else f"{num_children} children"
+        age_note = (
+            f" aged {', '.join(map(str, child_ages))}"
+            if child_ages
+            else ""
+        )
         return EnrollmentDecision(
             handled=True,
             status="needs_info",
-            answer=f"Thanks! Since you're looking for a plan for {child_phrase}, would you also like to know about mentorship sessions?",
+            answer=f"Got it — {child_phrase}{age_note}! Would you like mentorship sessions included as well?",
             next_slot="mentorship",
             doc_ids=[],
-            facts_summary=f"Collected num_children={num_children}; ask mentorship interest.",
+            facts_summary=f"Collected num_children={num_children}, ages={child_ages}; ask mentorship interest.",
         )
 
     # Step 3: If parent IS interested in mentorship and child age(s) aren't known yet, ask age!

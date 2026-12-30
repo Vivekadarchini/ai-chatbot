@@ -15,8 +15,8 @@ A production-quality, parent-facing Retrieval-Augmented Generation (RAG) web app
 3. **BM25 Lexical Retrieval:** Exact-term scoring with lightweight Tamil/Tanglish synonym bridging.
 4. **Hybrid Fusion & Reranking:** `0.55 × Dense + 0.25 × BM25 + 0.20 × Intent Probability` (never relying exclusively on intent alone), plus effective-date version conflict resolution (`Nov 2026 ₹499` vs `Jan 2026 ₹399`).
 5. **Multilingual Entity Extraction (`entity_extractor.py`):** Extracts child age, number of children, lessons watched, days since payment, plan name, payment date, device type, OS version, simultaneous devices, and requested historical date — supporting numeric and written words (*"five days"*, *"anju naal"*, *"ஐந்து நாட்கள்"*, *"two classes"*, *"rendu class"*, *"இரண்டு பாடங்கள்"*).
-6. **Per-Conversation Contextual Memory (`context_memory.py`):** Strictly isolated per `conversation_id`, tracking active policy topic & entities with **correction support** (*"Actually only 2 lessons."*).
-7. **Deterministic Policy Validation & Citations:** Parses thresholds directly from the 5 untouched TXT documents, strips inline `[ID]` tags, resists prompt injections, and exposes only human-readable policy labels to parents.
+6. **Per-Conversation Contextual Memory & Enrollment Advisor (`context_memory.py`, `enrollment_advisor.py`):** Strictly isolated per `conversation_id`, tracking active policy topic, entities (with correction support), and enrollment requirement-gathering slots (`num_children`, `child_ages`, `wants_mentorship`, `recommended_plan`) without ever collecting PII or inventing admission links/discounts.
+7. **Deterministic Policy Validation & Citations:** Parses thresholds directly from the 5 untouched TXT documents, handles typos/greetings/gratitude (`"Thank you"`, `"நன்றி"`), strips inline `[ID]` tags, resists prompt injections, and exposes only human-readable policy labels to parents.
 8. **Grounded Generation:** `gemini-2.5-flash` REST API (header key protection) with transparent extractive fallback on transient `503`/timeout errors or missing keys.
 
 ---
@@ -89,4 +89,4 @@ npm --prefix frontend run dev -- --host 127.0.0.1 --port 5173
 - **Transient free-tier Gemini `503`:** Handled cleanly by grounded extractive synthesis (`Q3` & `Q4` fell back seamlessly during the final 7/7 run).
 - **Automated Chrome DevTools QA:** Interactive click/viewport automation via `chrome_devtools` could not connect because Chrome remote debugging (`DevToolsActivePort`) was disabled on the host.
 - **GitHub push:** Local commits stay on branch `main` until user authorization and Git Credential Manager sign-in.
-- **AI Tools Disclosure:** Built with Google Antigravity assistance; all training, evaluation, tests (38/38 pytest, 7/7 assessment), and reports were executed and verified locally.
+- **AI Tools Disclosure:** Built with Google Antigravity assistance; all training, evaluation, tests (**45/45 pytest**, **7/7 assessment**, **49/49 additional audit suite**, **6/6 security checks**), and reports were executed and verified locally.
