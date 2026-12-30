@@ -10,22 +10,20 @@ const api = axios.create({
   },
 });
 
-export async function checkHealth() {
-  const { data } = await api.get('/health');
-  return data;
-}
-
-export async function fetchDocuments() {
-  const { data } = await api.get('/api/documents');
-  return data;
-}
-
-export async function fetchDocumentById(documentId) {
-  const { data } = await api.get(`/api/documents/${documentId}`);
-  return data;
-}
-
-export async function sendChatQuestion(question) {
-  const { data } = await api.post('/api/chat', { question });
+export async function sendChatQuestion({
+  question,
+  history = [],
+  preferredLanguage = 'auto',
+  signal,
+}) {
+  const { data } = await api.post(
+    '/api/chat',
+    {
+      question,
+      history,
+      preferred_language: preferredLanguage,
+    },
+    { signal }
+  );
   return data;
 }

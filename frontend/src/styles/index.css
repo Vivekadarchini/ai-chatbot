@@ -7,20 +7,78 @@
   body,
   #root {
     height: 100%;
-    background-color: #f8f7ff;
+    height: 100dvh;
+    background-color: #ffffff;
     color: #1e1b4b;
     font-family: 'Plus Jakarta Sans', 'Inter', 'Noto Sans Tamil', sans-serif;
+    overflow-x: hidden;
   }
 
   ::selection {
     background-color: #ede9fe;
-    color: #5b21b6;
+    color: #6d28d9;
   }
 }
 
 .tamil-text {
   font-family: 'Noto Sans Tamil', 'Plus Jakarta Sans', 'Inter', sans-serif;
-  line-height: 1.7;
+  line-height: 1.72;
+}
+
+/* Clean Markdown styling inside assistant replies */
+.prose-edu {
+  line-height: 1.65;
+}
+.prose-edu p {
+  margin-bottom: 0.6rem;
+}
+.prose-edu p:last-child {
+  margin-bottom: 0;
+}
+.prose-edu ul,
+.prose-edu ol {
+  margin: 0.5rem 0 0.65rem 1.25rem;
+}
+.prose-edu ul {
+  list-style-type: disc;
+}
+.prose-edu ol {
+  list-style-type: decimal;
+}
+.prose-edu li {
+  margin-bottom: 0.25rem;
+}
+.prose-edu strong {
+  font-weight: 600;
+  color: #1e1b4b;
+}
+.prose-edu table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0.6rem 0;
+  font-size: 0.92em;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid #e9e5f5;
+}
+.prose-edu th {
+  background-color: #f5f3ff;
+  color: #6d28d9;
+  font-weight: 600;
+  text-align: left;
+  padding: 0.5rem 0.7rem;
+  border-bottom: 1px solid #e9e5f5;
+}
+.prose-edu td {
+  padding: 0.45rem 0.7rem;
+  border-top: 1px solid #e9e5f5;
+  vertical-align: top;
+}
+.prose-edu blockquote {
+  border-left: 3px solid #7c3aed;
+  padding-left: 0.75rem;
+  color: #64748b;
+  margin: 0.5rem 0;
 }
 
 /* Subtle violet scrollbar */
@@ -40,4 +98,9 @@
 
 ::-webkit-scrollbar-thumb:hover {
   background: #c4b5fd;
+}
+
+/* Safe area padding for mobile keyboards / notches */
+.safe-bottom {
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
 }

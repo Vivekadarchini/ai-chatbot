@@ -6,10 +6,11 @@ export default {
       colors: {
         primary: '#7C3AED',
         'primary-deep': '#6D28D9',
-        'primary-light': '#EDE9FE',
+        'primary-light': '#F5F3FF',
+        'primary-selected': '#EDE9FE',
         'primary-hover': '#5B21B6',
         surface: '#FFFFFF',
-        'surface-soft': '#F8F7FF',
+        sidebar: '#FAF9FF',
         ink: '#1E1B4B',
         muted: '#64748B',
         line: '#E9E5F5',
@@ -18,8 +19,9 @@ export default {
         sans: ['"Plus Jakarta Sans"', '"Inter"', '"Noto Sans Tamil"', 'sans-serif'],
       },
       boxShadow: {
-        violet: '0 8px 30px -12px rgba(124, 58, 237, 0.16)',
-        'violet-sm': '0 4px 16px -6px rgba(124, 58, 237, 0.14)',
+        soft: '0 8px 30px -14px rgba(124, 58, 237, 0.14)',
+        card: '0 2px 12px -4px rgba(30, 27, 75, 0.06)',
+        floating: '0 10px 32px -12px rgba(124, 58, 237, 0.18)',
       },
       borderRadius: {
         card: '16px',
