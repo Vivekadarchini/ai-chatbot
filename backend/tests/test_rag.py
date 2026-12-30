@@ -245,3 +245,70 @@ def test_preferred_language_override_to_tamil(engine: EduAssistEngine) -> None:
     assert res.language == "ta"
     assert "499" in res.answer
     assert any(s.display_title == "Plans & Pricing" for s in res.sources)
+
+
+def test_entity_extraction_written_numbers_multilingual() -> None:
+    from app.entity_extractor import extract_entities
+
+    e1 = extract_entities("five days ago and two classes watched")
+    assert e1.days_since_payment == 5
+    assert e1.lessons_watched == 2
+
+    e2 = extract_entities("anju naal achu rendu class pathen")
+    assert e2.days_since_payment == 5
+    assert e2.lessons_watched == 2
+
+    e3 = extract_entities("ஐந்து நாட்கள் ஆகிறது இரண்டு பாடங்கள் பார்த்தேன்")
+    assert e3.days_since_payment == 5
+    assert e3.lessons_watched == 2
+
+    e4 = extract_entities("Rendu mobile la Android 8 phone use pannalama?")
+    assert e4.simultaneous_devices == 2
+    assert e4.os_version == "Android 8"
+    assert e4.device_type == "Android"
+
+
+def test_refund_boundary_7_days_3_lessons_ineligible(engine: EduAssistEngine) -> None:
+    res = engine.answer("I paid 7 days ago and watched 3 lessons. Can I get a full refund?")
+    assert res.status == "answered"
+    assert "not available" in res.answer.lower()
+    assert any(s.document_id == 3 for s in res.sources)
+
+
+def test_refund_boundary_8_days_1_lesson_ineligible(engine: EduAssistEngine) -> None:
+    res = engine.answer("I paid 8 days ago and watched 1 lesson. Am I eligible for a refund?")
+    assert res.status == "answered"
+    assert "not available" in res.answer.lower()
+    assert any(s.document_id == 3 for s in res.sources)
+
+
+def test_refund_missing_payment_days_asks_clarification(engine: EduAssistEngine) -> None:
+    res = engine.answer("We watched 2 lessons. Can I get a refund?")
+    assert res.status == "needs_info"
+    assert "7 days" in res.answer.lower()
+
+
+def test_stateful_tanglish_three_turn_refund_memory(engine: EduAssistEngine) -> None:
+    cid = "test_conv_tanglish_refund"
+    t1 = engine.answer("Refund kidaikuma?", conversation_id=cid)
+    assert t1.status == "needs_info"
+    t2 = engine.answer("5 days achu.", conversation_id=cid)
+    assert t2.status == "needs_info"
+    t3 = engine.answer("Rendu class.", conversation_id=cid)
+    assert t3.status == "answered"
+    assert "eligible" in t3.answer.lower()
+    assert any(s.display_title == "Refund Policy" for s in t3.sources)
+
+
+def test_stateful_correction_and_conversation_isolation(engine: EduAssistEngine) -> None:
+    cid_a = "test_conv_a_correction"
+    cid_b = "test_conv_b_isolated"
+    r1 = engine.answer("I paid 4 days ago and watched 4 lessons. Refund?", conversation_id=cid_a)
+    assert "not available" in r1.answer.lower()
+    # User corrects lesson count to 2 inside same conversation
+    r2 = engine.answer("Actually only 2 lessons.", conversation_id=cid_a)
+    assert r2.status == "answered"
+    assert "eligible" in r2.answer.lower()
+    # Separate conversation must NOT inherit cid_a's 4 days or 2 lessons!
+    r_b = engine.answer("Can I get a refund?", conversation_id=cid_b)
+    assert r_b.status == "needs_info"

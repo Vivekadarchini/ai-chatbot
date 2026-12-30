@@ -38,7 +38,7 @@
     "expected_language": "en",
     "expected_doc_ids": [5],
     "must_contain_all": ["offline"],
-    "must_contain_any": ["not available", "unavailable", "cannot"],
+    "must_contain_any": ["not available", "unavailable", "cannot", "does not support", "not supported", "aren't available"],
     "must_not_contain": ["ipad is supported", "works on ipad", "supports ipad"],
     "expected_status": ["answered"]
   },

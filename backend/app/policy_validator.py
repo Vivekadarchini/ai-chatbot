@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from typing import Any
 
 from app.document_loader import PolicyDocument
 from app.schemas import SourceCitation
@@ -312,8 +313,9 @@ def evaluate_policies(
     question: str,
     retrieved_docs: list[PolicyDocument],
     analysis: QueryAnalysis,
+    entities: Any | None = None,
 ) -> PolicyEvaluation:
-    """Apply deterministic numerical and device policy checks based on retrieved docs."""
+    """Apply deterministic numerical and device policy checks based on retrieved docs & extracted entities."""
     lowered = question.lower()
     result = PolicyEvaluation()
 
@@ -326,10 +328,21 @@ def evaluate_policies(
 
     # --- Refund Policy Numerical Check ---
     refund_doc = doc_by_topic.get("refunds")
-    if refund_doc and any(kw in lowered for kw in ("refund", "cancel", "renewal", "பணம்", "திரும்ப", "ரத்து")):
+    if refund_doc and (
+        any(
+            kw in lowered
+            for kw in ("refund", "cancel", "renewal", "money back", "பணம்", "திரும்ப", "ரத்து", "thirumba", "rattu", "panam")
+        )
+        or (entities is not None and (entities.days_since_payment is not None or entities.lessons_watched is not None))
+    ):
         max_days, max_lessons_excl = _extract_refund_numbers(refund_doc)
-        days, is_more_than = _parse_user_days(lowered)
-        lessons = _parse_user_lessons(lowered)
+        if entities is not None and (entities.days_since_payment is not None or entities.lessons_watched is not None):
+            days = entities.days_since_payment
+            is_more_than = bool(entities.days_strictly_more_than)
+            lessons = entities.lessons_watched
+        else:
+            days, is_more_than = _parse_user_days(lowered)
+            lessons = _parse_user_lessons(lowered)
         has_time_phrase = days is not None
         has_lesson_phrase = lessons is not None
 
@@ -383,19 +396,39 @@ def evaluate_policies(
                 result.checks.append(f"Lessons ({lessons}) < {max_lessons_excl}; days since first payment missing.")
                 result.missing_info = f"To confirm full refund eligibility ({lessons} lessons is fewer than {max_lessons_excl}), please confirm whether it has been within {max_days} days of the first payment."
                 result.missing_info_ta = f"முழுத் தொகையும் திரும்பப் பெறுவதற்கான தகுதியை உறுதிப்படுத்த, முதல் கட்டணம் செலுத்தி {max_days} நாட்களுக்குள் உள்ளதா என்பதைத் தெரிவிக்கவும்."
-        elif any(phrase in lowered for phrase in ("am i eligible", "can i get a refund", "eligible for a refund", "get a refund")):
+        elif any(
+            phrase in lowered
+            for phrase in (
+                "am i eligible",
+                "can i get a refund",
+                "eligible for a refund",
+                "get a refund",
+                "refund kidaikuma",
+                "refund kedaikuma",
+                "refund varuma",
+                "money back",
+                "amount return",
+                "திரும்பக் கிடைக்குமா",
+                "திரும்ப பெற முடியுமா",
+            )
+        ):
             result.missing_info = f"I can help you check that. How many days ago did you make your first payment (eligible within {max_days} days), and how many lessons have you watched (fewer than {max_lessons_excl} lessons)?"
             result.missing_info_ta = f"உங்கள் தகுதியைச் சரிபார்க்க உதவுகிறேன். முதல் கட்டணம் செலுத்தி எத்தனை நாட்கள் ஆகிறது ({max_days} நாட்களுக்குள்), மற்றும் எத்தனை பாடங்கள் பார்த்துள்ளீர்கள் ({max_lessons_excl} பாடங்களுக்கும் குறைவு)?"
 
     # --- Mentorship Eligibility Check ---
     mentor_doc = doc_by_topic.get("mentorship")
     if mentor_doc and any(
-        kw in lowered for kw in ("mentor", "mentorship", "session", "வழிகாட்டி", "மெண்டர்")
+        kw in lowered for kw in ("mentor", "mentorship", "session", "வழிகாட்டி", "மெண்டர்", "vazhikaatti")
     ):
         min_age, max_age, req_plan = _extract_mentorship_rules(mentor_doc)
-        age = _parse_user_age(lowered)
-        on_family = bool(re.search(r"\b(?:family|குடும்ப)\b", lowered))
-        on_explorer = bool(re.search(r"\b(?:explorer|எக்ஸ்ப்ளோரர்)\b", lowered))
+        if entities is not None:
+            age = entities.child_age if entities.child_age is not None else _parse_user_age(lowered)
+            on_family = (entities.plan_name == "Family") or bool(re.search(r"\b(?:family|kudumba|குடும்ப)\b", lowered))
+            on_explorer = (entities.plan_name == "Explorer") or bool(re.search(r"\b(?:explorer|எக்ஸ்ப்ளோரர்)\b", lowered))
+        else:
+            age = _parse_user_age(lowered)
+            on_family = bool(re.search(r"\b(?:family|குடும்ப)\b", lowered))
+            on_explorer = bool(re.search(r"\b(?:explorer|எக்ஸ்ப்ளோரர்)\b", lowered))
 
         if age is not None:
             if age < min_age or age > max_age:

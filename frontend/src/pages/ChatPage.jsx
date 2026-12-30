@@ -111,6 +111,7 @@ export default function ChatPage() {
           question,
           history: buildHistoryPayload(historyMessages),
           preferredLanguage: settings.language,
+          conversationId,
           signal: controller.signal,
         });
 

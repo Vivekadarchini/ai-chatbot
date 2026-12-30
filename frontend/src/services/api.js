@@ -14,6 +14,7 @@ export async function sendChatQuestion({
   question,
   history = [],
   preferredLanguage = 'auto',
+  conversationId = null,
   signal,
 }) {
   const { data } = await api.post(
@@ -22,6 +23,7 @@ export async function sendChatQuestion({
       question,
       history,
       preferred_language: preferredLanguage,
+      conversation_id: conversationId,
     },
     { signal }
   );

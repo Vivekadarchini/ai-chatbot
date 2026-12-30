@@ -1,4 +1,4 @@
-"""FastAPI application for EduAssist AI - Parent Document Assistant."""
+"""FastAPI application for EduAssist AI - Domain-Specific Parent Policy Assistant."""
 
 from __future__ import annotations
 
@@ -10,9 +10,12 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import Settings, settings
+from app.context_memory import ContextMemoryStore
 from app.document_loader import PolicyDocument, load_documents
 from app.embeddings import EmbeddingIndex
+from app.entity_extractor import extract_entities, merge_entities
 from app.generator import GroundedGenerator
+from app.intent_classifier import FineTunedIntentClassifier
 from app.policy_validator import (
     analyze_query,
     build_contextual_query,
@@ -37,9 +40,23 @@ logger = logging.getLogger(__name__)
 
 
 class EduAssistEngine:
-    """Self-contained RAG pipeline instance for FastAPI and evaluation scripts."""
+    """
+    Hybrid domain-specific RAG pipeline combining:
+      - Multilingual SentenceTransformer embeddings
+      - BM25 lexical retrieval
+      - Fine-tuned multilingual intent classifier (when weights exist)
+      - Multilingual entity extraction (digits + written EN/TA/Tanglish words)
+      - Per-conversation structured contextual memory (with correction support)
+      - Deterministic numerical policy validation & citation grounding
+      - Gemini API generation with resilient extractive fallback
+    """
 
-    def __init__(self, app_settings: Settings, force_lexical_fallback: bool = False) -> None:
+    def __init__(
+        self,
+        app_settings: Settings,
+        force_lexical_fallback: bool = False,
+        enable_intent_classifier: bool = True,
+    ) -> None:
         self.settings = app_settings
         self.documents: list[PolicyDocument] = load_documents(app_settings.documents_dir)
         self.doc_map: dict[int, PolicyDocument] = {d.document_id: d for d in self.documents}
@@ -49,11 +66,17 @@ class EduAssistEngine:
             cache_dir=app_settings.cache_dir,
             force_fallback=force_lexical_fallback,
         )
+        self.intent_classifier = (
+            FineTunedIntentClassifier()
+            if enable_intent_classifier and not force_lexical_fallback
+            else None
+        )
         self.retriever = PolicyRetriever(
             index=self.index,
             top_k=app_settings.top_k,
             relevance_threshold=app_settings.relevance_threshold,
         )
+        self.memory = ContextMemoryStore()
         self.generator = GroundedGenerator(app_settings)
 
     def answer(
@@ -61,6 +84,7 @@ class EduAssistEngine:
         question: str,
         history: list[dict] | None = None,
         preferred_language: str = "auto",
+        conversation_id: str | None = None,
     ) -> ChatResponse:
         start = time.perf_counter()
         raw_analysis = analyze_query(question)
@@ -70,7 +94,7 @@ class EduAssistEngine:
             else raw_analysis.language
         )
 
-        # Friendly reply for pure greetings (without citing any policy document).
+        # Friendly reply for pure greetings (zero fake policy citations).
         if is_casual_greeting(question):
             greeting_text = (
                 "வணக்கம்! EduAssist AI-க்கு வரவேற்கிறோம். கற்றல் திட்டங்கள், பணம் திரும்பப் பெறுதல் (refund), வழிகாட்டி அமர்வுகள் (mentorship) அல்லது சாதன ஆதரவு குறித்து கேளுங்கள்."
@@ -92,13 +116,65 @@ class EduAssistEngine:
                 response_time_ms=elapsed_ms,
             )
 
+        # Per-conversation isolated state & multilingual entity extraction (supports corrections!).
+        conv_state = self.memory.get_state(conversation_id=conversation_id, history=history)
+        turn_entities = extract_entities(question)
+        merged_entities = merge_entities(conv_state.entities, turn_entities)
+
         effective_query, used_context = build_contextual_query(question, history)
+        # If stateful memory holds an active topic and user supplied just an entity correction/value
+        # (e.g. "5 days achu." or "Rendu class."), inherit active_topic cleanly without history bleed.
+        if not used_context and not raw_analysis.detected_topics and conv_state.active_topic:
+            if turn_entities.non_empty():
+                effective_query = f"{question} (context: {conv_state.active_topic})"
+                used_context = True
+
         analysis = analyze_query(effective_query) if used_context else raw_analysis
         analysis.language = target_lang
 
-        retrieval = self.retriever.retrieve(effective_query, analysis)
+        # Run fine-tuned multilingual intent classification when loaded.
+        intent_pred = (
+            self.intent_classifier.predict(effective_query)
+            if self.intent_classifier and self.intent_classifier.available
+            else None
+        )
+        if intent_pred and intent_pred.available:
+            if intent_pred.is_injection:
+                analysis.injection_detected = True
+            if intent_pred.is_historical:
+                analysis.historical_requested = True
+
+        retrieval = self.retriever.retrieve(effective_query, analysis, intent_pred=intent_pred)
+
+        # Pass merged entities ONLY when staying inside the same policy topic (or standalone turn)
+        # so refund numbers from an earlier topic never leak into an unrelated topic.
+        selected_topics = {d.topic for d in retrieval.selected_documents}
+        eval_entities = (
+            merged_entities
+            if (used_context or (conv_state.active_topic and conv_state.active_topic in selected_topics))
+            else turn_entities
+        )
+
+        # Only enforce exact-turn entity extraction for non-contextual queries
         eval_input = effective_query if used_context else question
-        policy_eval = evaluate_policies(eval_input, retrieval.selected_documents, analysis)
+        policy_eval = evaluate_policies(
+            eval_input,
+            retrieval.selected_documents,
+            analysis,
+            entities=eval_entities,
+        )
+
+        # Update isolated conversation memory with this turn's resolved topic & entities.
+        new_topic = retrieval.selected_documents[0].topic if retrieval.selected_documents else conv_state.active_topic
+        if not raw_analysis.injection_detected and not raw_analysis.out_of_scope_signal:
+            self.memory.update(
+                conversation_id=conversation_id,
+                state=conv_state,
+                new_entities=turn_entities,
+                active_topic=new_topic if retrieval.selected_documents else None,
+                primary_intent=intent_pred.primary_intent if intent_pred else None,
+            )
+
         gen = self.generator.generate(
             question=question,
             retrieved_docs=retrieval.selected_documents,
@@ -138,21 +214,24 @@ def create_app(app_settings: Settings | None = None, engine: EduAssistEngine | N
         if engine is not None:
             app.state.engine = engine
         else:
-            logger.info("Initializing EduAssist AI RAG engine...")
+            logger.info("Initializing EduAssist AI hybrid RAG engine...")
             app.state.engine = EduAssistEngine(active_settings)
+            intent_ok = bool(
+                app.state.engine.intent_classifier and app.state.engine.intent_classifier.available
+            )
             logger.info(
-                "Ready: %d docs | embeddings=%s (%s) | gemini_configured=%s",
+                "Ready: %d docs | embeddings=%s | intent_classifier=%s | gemini_configured=%s",
                 len(app.state.engine.documents),
                 app.state.engine.index.backend_name,
-                app.state.engine.index.active_model_name,
+                intent_ok,
                 active_settings.gemini_configured,
             )
         yield
 
     app = FastAPI(
         title="EduAssist AI API",
-        description="Grounded RAG Parent Document Assistant",
-        version="1.0.0",
+        description="Domain-Specific Grounded RAG Parent Document Assistant",
+        version="2.0.0",
         lifespan=lifespan,
     )
 
@@ -167,7 +246,7 @@ def create_app(app_settings: Settings | None = None, engine: EduAssistEngine | N
     def _get_engine() -> EduAssistEngine:
         eng = getattr(app.state, "engine", None)
         if eng is None:
-            raise HTTPException(status_code=503, detail="RAG engine is not initialized.")
+            raise HTTPException(status_code=503, detail="Service is initializing.")
         return eng
 
     @app.get("/health", response_model=HealthResponse)
@@ -231,6 +310,7 @@ def create_app(app_settings: Settings | None = None, engine: EduAssistEngine | N
                 request.question,
                 history=history_dicts,
                 preferred_language=request.preferred_language,
+                conversation_id=request.conversation_id,
             )
         except Exception as exc:
             logger.exception("Chat processing failed: %s", exc)
