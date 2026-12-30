@@ -1,0 +1,130 @@
+[
+  {
+    "epoch": 1,
+    "train_loss": 0.8131,
+    "val_loss": 0.3611,
+    "val_macro_f1": 0.6016,
+    "val_primary_acc": 0.5385,
+    "threshold": 0.45
+  },
+  {
+    "epoch": 2,
+    "train_loss": 0.4796,
+    "val_loss": 0.2738,
+    "val_macro_f1": 0.7316,
+    "val_primary_acc": 0.641,
+    "threshold": 0.55
+  },
+  {
+    "epoch": 3,
+    "train_loss": 0.3198,
+    "val_loss": 0.2067,
+    "val_macro_f1": 0.7426,
+    "val_primary_acc": 0.6667,
+    "threshold": 0.6
+  },
+  {
+    "epoch": 4,
+    "train_loss": 0.2165,
+    "val_loss": 0.158,
+    "val_macro_f1": 0.8148,
+    "val_primary_acc": 0.7692,
+    "threshold": 0.65
+  },
+  {
+    "epoch": 5,
+    "train_loss": 0.1553,
+    "val_loss": 0.1299,
+    "val_macro_f1": 0.762,
+    "val_primary_acc": 0.6923,
+    "threshold": 0.65
+  },
+  {
+    "epoch": 6,
+    "train_loss": 0.1094,
+    "val_loss": 0.1138,
+    "val_macro_f1": 0.7982,
+    "val_primary_acc": 0.7436,
+    "threshold": 0.45
+  },
+  {
+    "epoch": 7,
+    "train_loss": 0.0859,
+    "val_loss": 0.1005,
+    "val_macro_f1": 0.8145,
+    "val_primary_acc": 0.7436,
+    "threshold": 0.55
+  },
+  {
+    "epoch": 8,
+    "train_loss": 0.0677,
+    "val_loss": 0.0891,
+    "val_macro_f1": 0.832,
+    "val_primary_acc": 0.7692,
+    "threshold": 0.65
+  },
+  {
+    "epoch": 9,
+    "train_loss": 0.0533,
+    "val_loss": 0.0883,
+    "val_macro_f1": 0.8211,
+    "val_primary_acc": 0.7179,
+    "threshold": 0.375
+  },
+  {
+    "epoch": 10,
+    "train_loss": 0.0439,
+    "val_loss": 0.0808,
+    "val_macro_f1": 0.8509,
+    "val_primary_acc": 0.7692,
+    "threshold": 0.675
+  },
+  {
+    "epoch": 11,
+    "train_loss": 0.0366,
+    "val_loss": 0.08,
+    "val_macro_f1": 0.8248,
+    "val_primary_acc": 0.7436,
+    "threshold": 0.675
+  },
+  {
+    "epoch": 12,
+    "train_loss": 0.0293,
+    "val_loss": 0.0779,
+    "val_macro_f1": 0.8211,
+    "val_primary_acc": 0.7692,
+    "threshold": 0.25
+  },
+  {
+    "epoch": 13,
+    "train_loss": 0.0264,
+    "val_loss": 0.0733,
+    "val_macro_f1": 0.825,
+    "val_primary_acc": 0.7692,
+    "threshold": 0.625
+  },
+  {
+    "epoch": 14,
+    "train_loss": 0.0241,
+    "val_loss": 0.0765,
+    "val_macro_f1": 0.8164,
+    "val_primary_acc": 0.7692,
+    "threshold": 0.425
+  },
+  {
+    "epoch": 15,
+    "train_loss": 0.0215,
+    "val_loss": 0.0764,
+    "val_macro_f1": 0.8196,
+    "val_primary_acc": 0.7436,
+    "threshold": 0.425
+  },
+  {
+    "epoch": 16,
+    "train_loss": 0.0188,
+    "val_loss": 0.0756,
+    "val_macro_f1": 0.8196,
+    "val_primary_acc": 0.7692,
+    "threshold": 0.4
+  }
+]

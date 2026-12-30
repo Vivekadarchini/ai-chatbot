@@ -1,0 +1,38 @@
+{
+  "seed": 42,
+  "model_name": "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
+  "intent_labels": [
+    "CURRENT_PRICING",
+    "HISTORICAL_PRICING",
+    "FAMILY_PLAN",
+    "EXPLORER_PLAN",
+    "REFUND_POLICY",
+    "REFUND_ELIGIBILITY",
+    "CANCELLATION",
+    "MENTORSHIP_ELIGIBILITY",
+    "MENTORSHIP_DURATION",
+    "DEVICE_SUPPORT",
+    "OFFLINE_DOWNLOAD",
+    "UNKNOWN_INFORMATION",
+    "OUT_OF_SCOPE",
+    "PROMPT_INJECTION"
+  ],
+  "stats": {
+    "raw_count": 260,
+    "removed_leakage": 3,
+    "removed_duplicates": 9,
+    "kept_count": 248
+  },
+  "splits": {
+    "train": 170,
+    "validation": 39,
+    "test": 39
+  },
+  "languages_kept": {
+    "en": 103,
+    "mixed": 28,
+    "ta": 51,
+    "tanglish": 66
+  },
+  "reserved_questions_checked": 7
+}
