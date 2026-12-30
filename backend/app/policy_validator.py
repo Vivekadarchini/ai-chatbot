@@ -67,21 +67,86 @@ _TOPIC_KEYWORDS: dict[str, list[str]] = {
         "plan", "plans", "explorer", "family", "price", "cost", "fee", "fees",
         "month", "monthly", "rupee", "₹", "free", "how many children", "children",
         "குடும்ப", "திட்ட", "கட்டணம்", "விலை", "குழந்தைகள்", "எக்ஸ்ப்ளோரர்",
+        "kattanam", "vilai", "kudumba", "kudumbam", "thittam", "evvalavu", "ethana",
     ],
     "refunds": [
         "refund", "cancel", "renewal", "money back", "lessons watched",
         "பணம்", "திரும்ப", "ரத்து", "பாடங்கள்",
+        "panam", "thirumba", "rattu", "paadam", "paadangal", "naal", "naatkal",
     ],
     "mentorship": [
         "mentor", "mentorship", "session", "coaching", "tutor",
         "வழிகாட்டி", "மெண்டர்",
+        "vazhikaatti", "vayasu",
     ],
     "devices": [
         "device", "devices", "android", "browser", "offline", "download",
         "ipad", "iphone", "ios", "watch offline",
         "சாதனம்", "ஆஃப்லைன்", "பதிவிறக்க",
+        "saadhanam", "pathivirakka",
     ],
 }
+
+_GREETING_REGEX = re.compile(
+    r"^\s*(?:hi+|hii+|hey+|hello+|vanakkam|namaste|good\s+(?:morning|afternoon|evening)|"
+    r"வணக்கம்|ஹாய்|ஹலோ)(?:\s+(?:da|bro|there|eduassist|ai|ma|ji|sir|madam))?\s*[!.,?]*\s*$",
+    re.IGNORECASE,
+)
+
+# Short follow-up phrases that inherit the active policy topic from recent conversation turns.
+_FOLLOWUP_CLUE_REGEX = re.compile(
+    r"\b(\d+\s*(?:days?|lessons?|years?|yrs?|வயது|நாட்கள்|பாடங்கள்)|"
+    r"she\s+is|he\s+is|child\s+is|daughter|son|family|explorer|yes|no|"
+    r"after\s+that|what\s+about|how\s+about|and\s+\d+|watched\s+\d+)\b",
+    re.IGNORECASE,
+)
+
+
+def is_casual_greeting(question: str) -> bool:
+    """Detect pure short greetings without matching policy or out-of-scope questions."""
+    return bool(_GREETING_REGEX.match(question.strip()))
+
+
+def build_contextual_query(question: str, history: list[dict] | None) -> tuple[str, bool]:
+    """
+    Combine a short follow-up answer (e.g. '5 days ago and 2 lessons.') with the
+    most recent policy context so retrieval & numerical checks resolve naturally.
+    Returns (effective_query, used_context_flag).
+    """
+    if not history:
+        return question, False
+
+    current_analysis = analyze_query(question)
+    # If the user already asked a self-contained out-of-scope or injection query, do NOT pull old context.
+    if current_analysis.out_of_scope_signal or current_analysis.injection_detected:
+        return question, False
+
+    # Look at the last few USER turns only (never pull numbers echoed by assistant messages).
+    recent_turns = [t for t in history[-8:] if t.get("role") == "user"]
+    last_topic_text = ""
+    for turn in reversed(recent_turns):
+        content = str(turn.get("content", "")).strip()
+        if not content:
+            continue
+        t_analysis = analyze_query(content)
+        if t_analysis.detected_topics:
+            last_topic_text = content
+            break
+
+    if not last_topic_text:
+        return question, False
+
+    # Only augment when current question lacks a clear standalone topic OR looks like a follow-up.
+    looks_like_followup = (
+        not current_analysis.detected_topics
+        or (len(question.split()) <= 10 and bool(_FOLLOWUP_CLUE_REGEX.search(question)))
+    )
+    if not looks_like_followup:
+        return question, False
+
+    # Put the current follow-up FIRST so its exact numbers take priority over earlier turns.
+    merged = f"{question} (context: {last_topic_text})"
+    return merged, True
 
 # Known non-policy topics to prevent spurious matches on completely out-of-scope questions.
 _KNOWN_OUT_OF_SCOPE_PATTERNS = [
@@ -318,6 +383,9 @@ def evaluate_policies(
                 result.checks.append(f"Lessons ({lessons}) < {max_lessons_excl}; days since first payment missing.")
                 result.missing_info = f"To confirm full refund eligibility ({lessons} lessons is fewer than {max_lessons_excl}), please confirm whether it has been within {max_days} days of the first payment."
                 result.missing_info_ta = f"முழுத் தொகையும் திரும்பப் பெறுவதற்கான தகுதியை உறுதிப்படுத்த, முதல் கட்டணம் செலுத்தி {max_days} நாட்களுக்குள் உள்ளதா என்பதைத் தெரிவிக்கவும்."
+        elif any(phrase in lowered for phrase in ("am i eligible", "can i get a refund", "eligible for a refund", "get a refund")):
+            result.missing_info = f"I can help you check that. How many days ago did you make your first payment (eligible within {max_days} days), and how many lessons have you watched (fewer than {max_lessons_excl} lessons)?"
+            result.missing_info_ta = f"உங்கள் தகுதியைச் சரிபார்க்க உதவுகிறேன். முதல் கட்டணம் செலுத்தி எத்தனை நாட்கள் ஆகிறது ({max_days} நாட்களுக்குள்), மற்றும் எத்தனை பாடங்கள் பார்த்துள்ளீர்கள் ({max_lessons_excl} பாடங்களுக்கும் குறைவு)?"
 
     # --- Mentorship Eligibility Check ---
     mentor_doc = doc_by_topic.get("mentorship")
@@ -472,6 +540,7 @@ def validate_and_ground_citations(
                 SourceCitation(
                     document_id=doc.document_id,
                     title=doc.title,
+                    display_title=doc.display_title or doc.title,
                     filename=doc.filename,
                     effective_date=doc.effective_date,
                     evidence=verified_evidence,

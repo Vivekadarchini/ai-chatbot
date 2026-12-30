@@ -6,8 +6,15 @@ from typing import Literal
 from pydantic import BaseModel, Field, field_validator
 
 
+class ConversationTurn(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(..., min_length=1, max_length=2000)
+
+
 class ChatRequest(BaseModel):
     question: str = Field(..., min_length=1, max_length=1000)
+    history: list[ConversationTurn] = Field(default_factory=list, max_length=20)
+    preferred_language: Literal["auto", "en", "ta"] = "auto"
 
     @field_validator("question")
     @classmethod
@@ -21,6 +28,7 @@ class ChatRequest(BaseModel):
 class SourceCitation(BaseModel):
     document_id: int
     title: str
+    display_title: str = ""
     filename: str
     effective_date: str | None = None
     evidence: str
@@ -52,7 +60,13 @@ class ValidationSummary(BaseModel):
 class ChatResponse(BaseModel):
     answer: str
     sources: list[SourceCitation] = Field(default_factory=list)
-    status: Literal["answered", "not_found", "needs_info", "blocked_injection_answered"]
+    status: Literal[
+        "answered",
+        "not_found",
+        "needs_info",
+        "blocked_injection_answered",
+        "greeting",
+    ]
     language: Literal["en", "ta"]
     retrieved_documents: list[RetrievedDocumentInfo] = Field(default_factory=list)
     validation: ValidationSummary

@@ -288,6 +288,7 @@ class GroundedGenerator:
         score_map: dict[int, float],
         analysis: QueryAnalysis,
         policy_eval: PolicyEvaluation,
+        history: list[dict] | None = None,
     ) -> GenerationResult:
         # Gate 1: No relevant documents retrieved -> strict refusal, zero fabricated citations.
         if not retrieved_docs:
@@ -311,7 +312,9 @@ class GroundedGenerator:
             )
 
         # Gate 3: Call Gemini with strict data-delimited prompt.
-        prompt = build_user_prompt(question, retrieved_docs, analysis, policy_eval)
+        prompt = build_user_prompt(
+            question, retrieved_docs, analysis, policy_eval, history=history
+        )
         try:
             raw_text = self._call_gemini(prompt)
             parsed = _extract_json_object(raw_text)
@@ -327,6 +330,9 @@ class GroundedGenerator:
             )
 
         answer = str(parsed.get("answer", "")).strip()
+        # Never leak inline internal document ID markers like "[1]" or "[5]" into parent-facing prose.
+        answer = re.sub(r"\s*\[\d+\]", "", answer).strip()
+        answer = re.sub(r"\s+([.,;:])", r"\1", answer)
         raw_citations = parsed.get("citations") or []
         status = str(parsed.get("status", "answered")).strip()
         missing_info = parsed.get("missing_info")

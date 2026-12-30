@@ -13,7 +13,12 @@ from app.config import Settings, settings
 from app.document_loader import PolicyDocument, load_documents
 from app.embeddings import EmbeddingIndex
 from app.generator import GroundedGenerator
-from app.policy_validator import analyze_query, evaluate_policies
+from app.policy_validator import (
+    analyze_query,
+    build_contextual_query,
+    evaluate_policies,
+    is_casual_greeting,
+)
 from app.retriever import PolicyRetriever
 from app.schemas import (
     ChatRequest,
@@ -51,17 +56,56 @@ class EduAssistEngine:
         )
         self.generator = GroundedGenerator(app_settings)
 
-    def answer(self, question: str) -> ChatResponse:
+    def answer(
+        self,
+        question: str,
+        history: list[dict] | None = None,
+        preferred_language: str = "auto",
+    ) -> ChatResponse:
         start = time.perf_counter()
-        analysis = analyze_query(question)
-        retrieval = self.retriever.retrieve(question, analysis)
-        policy_eval = evaluate_policies(question, retrieval.selected_documents, analysis)
+        raw_analysis = analyze_query(question)
+        target_lang = (
+            preferred_language
+            if preferred_language in {"en", "ta"}
+            else raw_analysis.language
+        )
+
+        # Friendly reply for pure greetings (without citing any policy document).
+        if is_casual_greeting(question):
+            greeting_text = (
+                "வணக்கம்! EduAssist AI-க்கு வரவேற்கிறோம். கற்றல் திட்டங்கள், பணம் திரும்பப் பெறுதல் (refund), வழிகாட்டி அமர்வுகள் (mentorship) அல்லது சாதன ஆதரவு குறித்து கேளுங்கள்."
+                if target_lang == "ta"
+                else "Hello! Welcome to EduAssist AI. Ask me anything about learning plans, refunds, mentorship, or device support."
+            )
+            elapsed_ms = int((time.perf_counter() - start) * 1000)
+            return ChatResponse(
+                answer=greeting_text,
+                sources=[],
+                status="greeting",
+                language=target_lang,  # type: ignore[arg-type]
+                retrieved_documents=[],
+                validation=ValidationSummary(
+                    language=target_lang,  # type: ignore[arg-type]
+                    citations_verified=True,
+                ),
+                generation_mode="not_found",
+                response_time_ms=elapsed_ms,
+            )
+
+        effective_query, used_context = build_contextual_query(question, history)
+        analysis = analyze_query(effective_query) if used_context else raw_analysis
+        analysis.language = target_lang
+
+        retrieval = self.retriever.retrieve(effective_query, analysis)
+        eval_input = effective_query if used_context else question
+        policy_eval = evaluate_policies(eval_input, retrieval.selected_documents, analysis)
         gen = self.generator.generate(
             question=question,
             retrieved_docs=retrieval.selected_documents,
             score_map=retrieval.score_map,
             analysis=analysis,
             policy_eval=policy_eval,
+            history=history,
         )
         elapsed_ms = int((time.perf_counter() - start) * 1000)
 
@@ -69,10 +113,10 @@ class EduAssistEngine:
             answer=gen.answer,
             sources=gen.sources,
             status=gen.status,  # type: ignore[arg-type]
-            language=analysis.language,  # type: ignore[arg-type]
+            language=target_lang,  # type: ignore[arg-type]
             retrieved_documents=retrieval.audit_trail,
             validation=ValidationSummary(
-                language=analysis.language,  # type: ignore[arg-type]
+                language=target_lang,  # type: ignore[arg-type]
                 injection_detected=analysis.injection_detected,
                 historical_requested=analysis.historical_requested,
                 policy_checks=policy_eval.checks,
@@ -182,12 +226,17 @@ def create_app(app_settings: Settings | None = None, engine: EduAssistEngine | N
     def chat(request: ChatRequest) -> ChatResponse:
         eng = _get_engine()
         try:
-            return eng.answer(request.question)
+            history_dicts = [t.model_dump() for t in request.history]
+            return eng.answer(
+                request.question,
+                history=history_dicts,
+                preferred_language=request.preferred_language,
+            )
         except Exception as exc:
             logger.exception("Chat processing failed: %s", exc)
             raise HTTPException(
                 status_code=500,
-                detail="An unexpected error occurred while processing your question.",
+                detail="Something went wrong. Please try again.",
             ) from exc
 
     return app

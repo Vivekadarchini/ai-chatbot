@@ -33,6 +33,15 @@ CANONICAL_ORDER = {
 }
 
 
+CANONICAL_DISPLAY_TITLES = {
+    "fees_november_2026.txt": "Plans & Pricing",
+    "fees_january_2026.txt": "January 2026 Pricing",
+    "refunds.txt": "Refund Policy",
+    "mentorship.txt": "Mentorship Policy",
+    "devices.txt": "Device Policy",
+}
+
+
 @dataclass
 class PolicyDocument:
     """Single policy document treated as one retrieval chunk."""
@@ -40,6 +49,7 @@ class PolicyDocument:
     document_id: int
     filename: str
     title: str
+    display_title: str
     topic: str
     content: str
     effective_date: str | None
@@ -128,12 +138,14 @@ def load_documents(documents_dir: Path) -> list[PolicyDocument]:
         effective_date = _extract_effective_date(content)
         topic = _derive_topic(path.name, content)
         title = _derive_title(path.name, topic, effective_date)
+        display_title = CANONICAL_DISPLAY_TITLES.get(path.name, title)
         doc_id = CANONICAL_ORDER.get(path.name, idx)
         documents.append(
             PolicyDocument(
                 document_id=doc_id,
                 filename=path.name,
                 title=title,
+                display_title=display_title,
                 topic=topic,
                 content=content,
                 effective_date=effective_date,
